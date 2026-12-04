@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edge API Security Policy Engine · Daniel Villasenor</title>
+  <meta name="description" content="Case study: an API gateway policy engine with per-IP token-bucket rate limiting, BOLA authorization, and positive-allowlist schema validation, plus three findings from edge-case testing.">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Daniel Villasenor</a>
+      <nav class="nav" aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="https://github.com/danielvilasenor/edge-api-policy-engine">Source</a>
+        <a href="mailto:d.v1llas3nor@gmail.com">Email</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <p class="eyebrow">Case study · Computer Networks (CS 138), Fall 2026</p>
+      <h1>Edge API security policy engine</h1>
+      <p class="lede">
+        The checkpoint in front of an API. It decides, request by request, which traffic gets
+        to the backend: throttling floods, blocking users from touching each other's data, and
+        rejecting malformed input. Anything it doesn't recognize is denied.
+      </p>
+      <ul class="links">
+        <li><a href="https://github.com/danielvilasenor/edge-api-policy-engine">Source code and README</a></li>
+        <li><a href="https://github.com/danielvilasenor/edge-api-policy-engine/blob/main/docs/sample-output.txt">Full test output</a></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>1. The problem, and what I built</h2>
+      <p>
+        Everything below the application layer can work perfectly and still deliver an attack.
+        TCP retransmits lost bytes, routers find paths around failures, and link-layer CRCs catch
+        flipped bits. None of that can tell a legitimate HTTPS request from a malicious one,
+        because both are just valid packets to port 443. Production systems handle this with an
+        API gateway at the perimeter, so every request has to clear a policy engine before any
+        backend sees it.
+      </p>
+      <p>
+        This engine defends against three of the OWASP API Security Top 10 threats with an ordered
+        pipeline: a <strong>per-IP token-bucket rate limiter</strong> (API4, unrestricted resource
+        consumption), an <strong>authentication and object-ownership check</strong> (API1, broken
+        object-level authorization, or BOLA), and <strong>positive-allowlist schema
+        validation</strong> (injection and unexpected fields).
+      </p>
+
+      <div class="callout">
+        <p><strong>What I implemented vs. what was provided.</strong> The course supplied
+        <code>Main.java</code> (trace parsing, output, statistics), the <code>Makefile</code>, five
+        test traces, and an <code>EdgePolicy.java</code> skeleton with the data types and
+        configuration methods. I implemented the engine itself: <code>allowRateLimit</code>,
+        <code>checkAuthAndBola</code>, <code>validateSchema</code>, <code>evaluate</code>, and two
+        validation helpers. I also wrote two extra edge-case traces, which is where the findings in
+        section 4 came from.</p>
+        <p>I wrote the implementation with AI assistance, then ran and checked every trace on this
+        page myself.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Architecture</h2>
+      <figure>
+        <svg viewBox="0 0 720 250" role="img" aria-labelledby="pipeTitle pipeDesc" xmlns="http://www.w3.org/2000/svg">
+          <title id="pipeTitle">Ordered edge policy pipeline</title>
+          <desc id="pipeDesc">A request passes rate limiting, then authentication and BOLA, then schema validation, before being allowed with status 200. Each stage has its own denial status.</desc>
+          <defs>
+            <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" fill="#1f5fbf"/>
+            </marker>
+            <marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" fill="#a6531a"/>
+            </marker>
+          </defs>
+          <g font-family="system-ui, Segoe UI, Arial, sans-serif" font-size="13" fill="#1c1d21">
+            <text x="14" y="78" font-weight="600">Request</text>
+            <line x1="72" y1="74" x2="98" y2="74" stroke="#1f5fbf" stroke-width="2" marker-end="url(#a)"/>
+
+            <rect x="100" y="34" width="150" height="80" rx="8" fill="#e8effa" stroke="#1f5fbf"/>
+            <text x="112" y="58" font-weight="700">1 · Rate limit</text>
+            <text x="112" y="78" fill="#5d6069" font-size="12">per-IP token bucket</text>
+            <text x="112" y="96" fill="#5d6069" font-size="12">O(1) map lookup</text>
+
+            <line x1="250" y1="74" x2="276" y2="74" stroke="#1f5fbf" stroke-width="2" marker-end="url(#a)"/>
+            <rect x="278" y="34" width="150" height="80" rx="8" fill="#e8effa" stroke="#1f5fbf"/>
+            <text x="290" y="58" font-weight="700">2 · Auth + BOLA</text>
+            <text x="290" y="78" fill="#5d6069" font-size="12">token → user, role</text>
+            <text x="290" y="96" fill="#5d6069" font-size="12">owner = user or admin</text>
+
+            <line x1="428" y1="74" x2="454" y2="74" stroke="#1f5fbf" stroke-width="2" marker-end="url(#a)"/>
+            <rect x="456" y="34" width="150" height="80" rx="8" fill="#e8effa" stroke="#1f5fbf"/>
+            <text x="468" y="58" font-weight="700">3 · Schema</text>
+            <text x="468" y="78" fill="#5d6069" font-size="12">exact keys, charset,</text>
+            <text x="468" y="96" fill="#5d6069" font-size="12">bounds (allowlist)</text>
+
+            <line x1="606" y1="74" x2="632" y2="74" stroke="#1d7a46" stroke-width="2" marker-end="url(#a)"/>
+            <rect x="634" y="50" width="74" height="48" rx="8" fill="#e6f4ec" stroke="#1d7a46"/>
+            <text x="646" y="79" font-weight="700" fill="#1d7a46">200</text>
+
+            <line x1="175" y1="114" x2="175" y2="160" stroke="#a6531a" stroke-width="2" marker-end="url(#d)"/>
+            <rect x="110" y="164" width="130" height="40" rx="6" fill="#fdf1e8" stroke="#a6531a"/>
+            <text x="122" y="189" fill="#a6531a" font-weight="600">429 RATE_LIMIT</text>
+
+            <line x1="353" y1="114" x2="353" y2="160" stroke="#a6531a" stroke-width="2" marker-end="url(#d)"/>
+            <rect x="263" y="164" width="180" height="62" rx="6" fill="#fdf1e8" stroke="#a6531a"/>
+            <text x="275" y="184" fill="#a6531a" font-weight="600">401 UNAUTHENTICATED</text>
+            <text x="275" y="200" fill="#a6531a" font-weight="600">403 BOLA_FORBIDDEN</text>
+            <text x="275" y="216" fill="#a6531a" font-weight="600">403 UNKNOWN_ROUTE</text>
+
+            <line x1="531" y1="114" x2="531" y2="160" stroke="#a6531a" stroke-width="2" marker-end="url(#d)"/>
+            <rect x="446" y="164" width="170" height="40" rx="6" fill="#fdf1e8" stroke="#a6531a"/>
+            <text x="458" y="189" fill="#a6531a" font-weight="600">400 SCHEMA_INVALID</text>
+          </g>
+        </svg>
+        <figcaption>The checks are ordered from cheapest to most expensive. The first failure decides the response, and nothing reaches the backend until all three pass.</figcaption>
+      </figure>
+
+      <h3>Design decisions and tradeoffs</h3>
+      <ul>
+        <li><strong>Cheapest check first.</strong> Rate limiting is a single map lookup and some
+        arithmetic, so it runs before token resolution or body parsing. A flood gets stopped
+        before it costs the gateway anything. The side effect, which the trace below shows, is that
+        <em>failed</em> requests still spend tokens. An attacker who sends garbage burns through
+        their own budget.</li>
+        <li><strong>Lazy refill.</strong> There's no background timer topping up buckets. When a
+        request arrives, the bucket adds <code>elapsedSec × refillRate</code> (capped at capacity)
+        and then tries to spend 1. Elapsed time is divided by <code>1000.0</code>, not
+        <code>1000</code>, because integer division would turn every gap under one second into
+        zero refill. A denied request moves the refill clock forward but spends nothing, so a
+        throttled client recovers at the configured rate instead of falling further behind.</li>
+        <li><strong>Identity only from the verified token.</strong> The ownership check compares
+        the token's user against the owner segment of the URL (<code>/users/&lt;owner&gt;/…</code>,
+        <code>/orders/&lt;owner&gt;</code>). The URL says what's being accessed. Only the token
+        says who's asking. That gap is exactly what BOLA attacks exploit.</li>
+        <li><strong>Fail closed on route shape.</strong> Anything that isn't a recognized route is a
+        <code>403 UNKNOWN_ROUTE</code>, not a pass-through. Paths are split with
+        <code>split("/", -1)</code>, because Java's default <code>split</code> silently drops
+        trailing empty strings, so <code>/users/</code> would look like a one-segment path for the
+        wrong reason. Keeping the empty owner segment means the rejection happens because the
+        owner is missing, which is the actual rule.</li>
+        <li><strong>Allowlist, not blocklist.</strong> Schema validation doesn't search for bad
+        patterns like <code>&lt;script&gt;</code> or <code>' OR 1=1</code>. It describes the only
+        acceptable shape: exactly <code>item</code> and <code>amount</code>, each once, with a fixed
+        character set and bounds. Payloads nobody anticipated fail by default, including a
+        mass-assignment attempt like <code>;role=admin</code>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Verification</h2>
+      <p>
+        The build compiles with <code>javac -Xlint:all -Werror</code>, so any warning fails it,
+        and all five official traces match the expected decisions and counts:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Trace</th><th>What it attacks</th><th class="num">Allowed</th><th class="num">Denied</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td><code>clean</code></td><td>Nothing (no false positives)</td><td class="num">5</td><td class="num">0</td><td class="pass">PASS</td></tr>
+            <tr><td><code>ratelimit</code></td><td>Burst of 5 in 40 ms, then a refill 1.1 s later</td><td class="num">5</td><td class="num">2 × 429</td><td class="pass">PASS</td></tr>
+            <tr><td><code>bola</code></td><td>Missing or fake tokens, cross-user access, internal route</td><td class="num">2</td><td class="num">5 × 401/403</td><td class="pass">PASS</td></tr>
+            <tr><td><code>schema</code></td><td>SQL-style injection, bad amounts, extra key, DELETE, GET body</td><td class="num">1</td><td class="num">6 × 400</td><td class="pass">PASS</td></tr>
+            <tr><td><code>mixed</code></td><td>One attacker IP hitting all three stages</td><td class="num">1</td><td class="num">3</td><td class="pass">PASS</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The <code>mixed</code> trace shows why the order matters:</p>
+<pre><code>DENY  req=0 ip=10.0.0.9 GET  /users/bob/profile   status=403 reason=BOLA_FORBIDDEN
+DENY  req=1 ip=10.0.0.9 POST /orders/alice        status=400 reason=SCHEMA_INVALID
+<span class="hl">DENY  req=2 ip=10.0.0.9 GET  /users/alice/profile status=429 reason=RATE_LIMIT</span>
+ALLOW req=3 ip=10.0.0.2 user=bob POST /orders/bob status=200</code></pre>
+      <p>
+        Request 2 is a valid request for alice's own profile, and it still gets a 429. Requests 0
+        and 1 were rejected later in the pipeline, but they spent this IP's two tokens first. At
+        the same time, bob on a different IP is unaffected, because buckets are per IP.
+      </p>
+      <p>
+        I then wrote two extra traces covering 25 more requests: route-shape tricks
+        (<code>/users/</code>, <code>//alice</code>, <code>/Users/…</code>), exact boundaries
+        (amount 10000 vs 10001, a 32- vs 33-character item), duplicate keys, a trailing
+        <code>;</code>, an overflowing amount, an admin acting on another user's order, and
+        rate-limiter timing cases. Most behaved as intended. Three exposed weaknesses that sit
+        outside what the assignment specified and tested, and they're the most useful results of
+        the project.
+      </p>
+    </section>
+
+    <section>
+      <h2>4. What edge-case testing found</h2>
+
+      <h3>Finding 1: path traversal gets past the ownership check</h3>
+<pre><code>REQ 1004 10.0.1.1 tok_alice GET /users/alice/../bob/profile
+<span class="hl">ALLOW req=4 ip=10.0.1.1 user=alice method=GET path=/users/alice/../bob/profile status=200</span></code></pre>
+      <p>
+        The BOLA check reads the second path segment, sees <code>alice</code>, matches it against
+        alice's token, and allows the request. But any backend or framework that normalizes the
+        path would resolve <code>/users/alice/../bob/profile</code> to
+        <code>/users/bob/profile</code> and serve <strong>bob's</strong> data. This is a classic
+        gateway/backend mismatch: the gateway authorizes one path and the backend serves another.
+        The fix is to canonicalize the path before checking it, or simply reject any
+        <code>.</code> or <code>..</code> segment, and to match exact route templates
+        (<code>/users/{owner}/profile</code>) instead of a prefix shape.
+      </p>
+
+      <h3>Finding 2: a clock rewind refills the bucket twice</h3>
+<pre><code>REQ 9000 10.0.2.3 …   ALLOW  <span class="dim"># new IP: full bucket (1) → 0</span>
+REQ 8000 10.0.2.3 …   DENY 429  <span class="dim"># elapsed clamped to 0 (good), but lastMs set back to 8000</span>
+<span class="hl">REQ 9000 10.0.2.3 …   ALLOW</span>  <span class="dim"># refills 1 token for 8000→9000, a second already counted</span></code></pre>
+      <p>
+        Clamping elapsed time at zero stops a negative refill, but the code still assigns
+        <code>lastMs = nowMs</code> on a backward timestamp, which is exactly what the assignment's
+        spec prescribes. That moves the refill clock into the
+        past, and the next request earns tokens for time that was already credited. Timestamps
+        can go backward in practice, with clock adjustments or requests stamped by different
+        machines, so an attacker who can influence ordering gets extra throughput. The fix is one
+        line: <code>lastMs = Math.max(lastMs, nowMs)</code>. In a real gateway I'd also use a
+        monotonic clock (<code>System.nanoTime()</code>) instead of wall-clock time.
+      </p>
+
+      <h3>Finding 3: the allowlist inherits the parser's leniency</h3>
+<pre><code><span class="hl">ALLOW … POST /orders/alice   body: item=book;amount=+5</span></code></pre>
+      <p>
+        <code>Integer.parseInt</code> accepts a leading <code>+</code> and leading zeros, so
+        <code>+5</code> and <code>007</code> pass. They're in range, so nothing breaks here, but a
+        positive allowlist is supposed to define the exact accepted grammar, not "whatever the
+        parser tolerates." If this value were forwarded as a raw string to a backend that parses
+        numbers differently, the two systems could disagree. A strict pattern
+        (<code>[1-9][0-9]{0,4}</code>) checked before parsing closes that gap.
+      </p>
+    </section>
+
+    <section>
+      <h2>5. Key code</h2>
+      <p>The rate limiter: lazy refill, clamp at capacity, and a 429 that doesn't spend a token.</p>
+<pre><code>public boolean allowRateLimit(String ip, long nowMs) {
+    TokenBucket b = buckets.get(ip);
+    if (b == null) {
+        b = new TokenBucket(bucketCapacity, nowMs);        <span class="dim">// new IPs start full</span>
+        buckets.put(ip, b);
+    } else {
+        double elapsedSec = Math.max(0.0, (nowMs - b.lastMs) / 1000.0);
+        b.tokens = Math.min(bucketCapacity, b.tokens + elapsedSec * refillPerSec);
+        b.lastMs = nowMs;                                   <span class="dim">// Finding 2: should be max(lastMs, nowMs)</span>
+    }
+    if (b.tokens &gt;= 1.0) {
+        b.tokens -= 1.0;
+        return true;
+    }
+    return false;                                           <span class="dim">// denial leaves tokens unchanged</span>
+}</code></pre>
+      <p>The ownership check: identity comes from the token, and the path only names the target.</p>
+<pre><code>String[] segs = path.substring(1).split("/", -1);       <span class="dim">// -1 keeps empty segments</span>
+if (segs.length &lt; 2
+        || !(segs[0].equals("users") || segs[0].equals("orders"))
+        || segs[1].isEmpty()) {
+    return "UNKNOWN_ROUTE";                             <span class="dim">// fail closed</span>
+}
+String owner = segs[1];
+if (info.role.equals("admin") || info.userId.equals(owner)) {
+    return "OK";
+}
+return "BOLA_FORBIDDEN";</code></pre>
+    </section>
+
+    <section>
+      <h2>6. Limitations and what I'd improve next</h2>
+      <ul>
+        <li><strong>Fix the three findings.</strong> Canonicalize paths or reject <code>.</code>/<code>..</code>,
+        keep the refill clock from moving backward, and validate the amount with an exact pattern.
+        Each one would get a regression trace in <code>tests/</code>.</li>
+        <li><strong>Make the limiter safe under concurrency.</strong> The buckets live in a plain
+        <code>HashMap</code>, and refill-check-spend is three separate steps. With concurrent
+        requests from one IP, that's a time-of-check-to-time-of-use race: two threads can both see
+        one token and both spend it. A concurrent gateway needs the whole update to be atomic, for
+        example <code>ConcurrentHashMap.compute</code> per IP.</li>
+        <li><strong>Better rate-limit keys.</strong> Per-IP limits punish users behind a shared NAT
+        and are easy to evade with many addresses. Limiting per authenticated user as well (after
+        stage 2) would cover both cases.</li>
+        <li><strong>Privacy-preserving audit log.</strong> Denials should go to a bounded,
+        non-blocking audit queue with the timestamp, IP, path, rule, and status, and never the raw
+        bearer token or request body, so the log doesn't become a second breach target.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><a href="../index.html">← Back to home</a> · <a href="https://github.com/danielvilasenor/edge-api-policy-engine">Source on GitHub</a></p>
+    </div>
+  </footer>
+</body>
+</html>

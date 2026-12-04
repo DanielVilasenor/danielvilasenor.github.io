@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daniel Villasenor · Networking &amp; Systems Portfolio</title>
+  <meta name="description" content="Daniel Villasenor: Computer Science student at Sacramento State focused on networking, systems, and security. Project case studies and source code.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">Daniel Villasenor</a>
+      <nav class="nav" aria-label="Main">
+        <a href="#projects">Projects</a>
+        <a href="#about">About</a>
+        <a href="https://github.com/danielvilasenor">GitHub</a>
+        <a href="mailto:d.v1llas3nor@gmail.com">Email</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <p class="eyebrow">Computer Science · Sacramento State · Dec 2027</p>
+      <h1>Daniel Villasenor</h1>
+      <p class="lede">
+        I'm a Computer Science student who likes working at the layer where things break: lost packets,
+        racing threads, and requests that should never reach a backend. I'm heading toward networking
+        and security engineering, and I already support users and endpoints on an IT operations and
+        service desk team in California state government.
+      </p>
+      <ul class="links">
+        <li><a href="https://github.com/danielvilasenor">GitHub: danielvilasenor</a></li>
+        <li><a href="mailto:d.v1llas3nor@gmail.com">d.v1llas3nor@gmail.com</a></li>
+      </ul>
+    </section>
+
+    <section id="projects">
+      <h2>Featured project</h2>
+
+      <article class="card">
+        <h3><a href="projects/edge-api-policy-engine.html">Edge API security policy engine</a></h3>
+        <ul class="tags">
+          <li>Java</li><li>API security</li><li>OWASP API Top 10</li><li>BOLA</li>
+          <li>Token-bucket rate limiting</li><li>Allowlist validation</li><li>Fail closed</li>
+        </ul>
+        <p>
+          The checkpoint an API gateway runs before any request reaches a backend: per-IP rate
+          limiting, object-level authorization, and strict input validation, in that order. It
+          passes all five official attack traces. Writing 25 extra edge-case requests turned up three
+          real weaknesses, including a path-traversal bypass of the ownership check, and the write-up
+          explains each one and its fix.
+        </p>
+        <div class="card-links">
+          <a href="projects/edge-api-policy-engine.html">Read the case study →</a>
+          <a href="https://github.com/danielvilasenor/edge-api-policy-engine">Source on GitHub →</a>
+        </div>
+      </article>
+    </section>
+
+    <section id="about">
+      <h2>About</h2>
+      <p>
+        I transferred into Sacramento State's CS program from San Joaquin Delta College, and I
+        graduate in December 2027. My coursework has centered on computer networks: sockets and
+        HTTP/1.1 framing, transport reliability and congestion control, link-state routing, and
+        edge API defense (rate limiting, authorization, and input validation). I also have
+        computer architecture work behind it, including a Java cache simulator with direct-mapped
+        and set-associative LRU caches.
+      </p>
+      <p>
+        Outside class, I work as a student assistant in IT operations. There I document the
+        employee onboarding and offboarding process and automate copying Entra ID group
+        memberships to new user accounts. I'm bilingual in English and Spanish.
+      </p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>Plain HTML and CSS, hosted on GitHub Pages. · <a href="https://github.com/danielvilasenor">github.com/danielvilasenor</a></p>
+    </div>
+  </footer>
+</body>
+</html>

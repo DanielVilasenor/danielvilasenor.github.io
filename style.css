@@ -1,0 +1,97 @@
+:root {
+  --bg: #fbfaf7;
+  --surface: #ffffff;
+  --ink: #1c1d21;
+  --muted: #5d6069;
+  --line: #e4e1da;
+  --accent: #1f5fbf;
+  --accent-soft: #e8effa;
+  --code-bg: #15171c;
+  --code-ink: #e6e6e6;
+  --ok: #1d7a46;
+  --warn: #a6531a;
+  --max: 46rem;
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+a { color: var(--accent); text-underline-offset: 0.15em; }
+a:hover { text-decoration-thickness: 2px; }
+
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 1.25rem; }
+
+/* Header / nav */
+.site-header { border-bottom: 1px solid var(--line); background: var(--surface); }
+.site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 0.9rem; padding-bottom: 0.9rem; flex-wrap: wrap; }
+.brand { font-weight: 700; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
+.nav { display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: 0.95rem; }
+.nav a { color: var(--muted); text-decoration: none; }
+.nav a:hover { color: var(--accent); }
+
+/* Hero */
+.hero { padding: 3.5rem 0 2rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 0.6rem; }
+h1 { font-size: clamp(2rem, 5vw, 2.6rem); line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 1rem; }
+.lede { font-size: 1.15rem; color: var(--muted); margin: 0 0 1.4rem; }
+.links { display: flex; flex-wrap: wrap; gap: 0.6rem; padding: 0; margin: 0; list-style: none; }
+.links a { display: inline-block; padding: 0.45rem 0.9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); text-decoration: none; font-size: 0.95rem; }
+.links a:hover { border-color: var(--accent); }
+
+/* Sections */
+section { padding: 1.5rem 0; }
+h2 { font-size: 1.4rem; letter-spacing: -0.01em; margin: 2rem 0 0.75rem; }
+h3 { font-size: 1.1rem; margin: 1.6rem 0 0.5rem; }
+p, ul, ol { margin: 0 0 1rem; }
+li { margin-bottom: 0.35rem; }
+
+/* Project card */
+.card { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.4rem 1.5rem; margin: 1rem 0; }
+.card h3 { margin-top: 0; }
+.card h3 a { text-decoration: none; }
+.card p { color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0; margin: 0 0 1rem; list-style: none; }
+.tags li { font-family: var(--mono); font-size: 0.78rem; background: var(--accent-soft); color: var(--accent); padding: 0.15rem 0.55rem; border-radius: 999px; margin: 0; }
+.card-links { display: flex; gap: 1.2rem; flex-wrap: wrap; font-weight: 600; font-size: 0.95rem; }
+
+/* Case study */
+.meta { font-size: 0.95rem; color: var(--muted); border-left: 3px solid var(--accent); padding-left: 0.9rem; }
+.callout { background: var(--accent-soft); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.2rem 0; }
+.callout p:last-child { margin-bottom: 0; }
+
+code { font-family: var(--mono); font-size: 0.88em; background: #efece5; padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); color: var(--code-ink); padding: 1rem 1.1rem; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; margin: 0 0 1.2rem; }
+pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
+.hl { color: #ffd479; }
+.dim { color: #8a8f99; }
+
+table { width: 100%; border-collapse: collapse; margin: 0 0 1.2rem; font-size: 0.93rem; background: var(--surface); }
+.table-wrap { overflow-x: auto; }
+th, td { text-align: left; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; background: #f3f1ec; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pass { color: var(--ok); font-weight: 600; }
+
+figure { margin: 1.2rem 0 1.6rem; }
+figure svg { width: 100%; height: auto; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 0.5rem; }
+
+.site-footer { border-top: 1px solid var(--line); margin-top: 3rem; padding: 1.5rem 0 2.5rem; color: var(--muted); font-size: 0.9rem; }
+
+@media (max-width: 560px) {
+  body { font-size: 1rem; }
+  .hero { padding-top: 2.4rem; }
+  .card { padding: 1.1rem; }
+}
